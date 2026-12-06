@@ -1,15 +1,204 @@
 /**
- * CHERIAN JAMES - 3D INTERACTIVE LIVING PORTRAIT & MARQUEE ENGINE
- * WebGL soft-sheet physics with 1/240s damped wave equation, untangle mesh constraints,
- * dynamic directional lighting, cursor-driven leaning, dough-like stretch, tap bounce,
- * wind-gust shake ripples, and scroll-driven dual-row marquee.
+ * CHERIAN JAMES - 3D INTERACTIVE LIVING PORTRAIT, EYE TRACKING & BACKGROUND PARTICLES ENGINE
+ * 1. Background 3D Particle System (#heroParticlesCanvas): Depth-projected bokeh orbs & glowing
+ *    motes reacting with cursor parallax.
+ * 2. 3D Living Portrait (#faceGl): WebGL 72x72 soft-sheet physics with 1/240s damped wave equation,
+ *    untangle anti-fold constraints, dynamic directional shading, cursor-following 3D eyes + blinking,
+ *    dough-like stretch, tap bounce, and wind-gust waves.
+ * 3. Marquee Showcase (#marqueeShowcase): Dual-row horizontal scroll-driven work gallery.
  */
 
 (function () {
   'use strict';
 
   // =========================================================================
-  // 1. MARQUEE SECTION CONTROLLER (Dual Row Horizontal Scroll)
+  // 1. 3D BACKGROUND PARTICLE SYSTEM
+  // =========================================================================
+  function initHeroParticles() {
+    const heroSection = document.getElementById('hero');
+    const canvas = document.getElementById('heroParticlesCanvas');
+    if (!heroSection || !canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let visible = true;
+
+    let mouseX = 0;
+    let mouseY = 0;
+    let targetMouseX = 0;
+    let targetMouseY = 0;
+
+    // Color palette harmonized with #0C0C0C dark canvas, #BBCCD7 silver-slate typography, & CTA glow
+    const PALETTE = [
+      { r: 187, g: 204, b: 215 }, // #BBCCD7 Silver slate
+      { r: 215, g: 226, b: 234 }, // #D7E2EA Soft ice
+      { r: 56,  g: 189, b: 248 }, // #38BDF8 Ice cyan accent
+      { r: 182, g: 0,   b: 168 }, // #B600A8 Subtle magenta ember
+      { r: 118, g: 33,  b: 176 }, // #7621B0 Violet glow
+      { r: 225, g: 155, b: 100 }  // Subtle warm rim highlight
+    ];
+
+    const particles = [];
+
+    function createParticles() {
+      particles.length = 0;
+      const isMobile = window.innerWidth <= 768;
+      const count = reduced ? 24 : isMobile ? 48 : 96;
+
+      for (let i = 0; i < count; i++) {
+        const z = 0.15 + Math.random() * 0.85; // 0.15 (far) to 1.0 (near)
+        const colorIdx = Math.random() < 0.62
+          ? Math.floor(Math.random() * 2)          // Majority cool silver-white motes
+          : Math.floor(Math.random() * PALETTE.length);
+
+        const isBokeh = z > 0.72 && Math.random() < 0.35;
+        particles.push({
+          x: Math.random(),                        // normalized 0..1
+          y: Math.random(),                        // normalized 0..1
+          z: z,
+          radius: isBokeh ? (6 + Math.random() * 14) : (0.9 + z * 2.4),
+          vx: (Math.random() - 0.5) * 0.008 * z,
+          vy: -(0.008 + Math.random() * 0.022) * (0.4 + z * 0.8),
+          phase: Math.random() * Math.PI * 2,
+          twinkleSpeed: 0.9 + Math.random() * 2.1,
+          baseAlpha: isBokeh ? (0.06 + Math.random() * 0.09) : (0.18 + z * 0.52),
+          color: PALETTE[colorIdx],
+          isBokeh: isBokeh,
+          hasGlint: !isBokeh && z > 0.65 && Math.random() < 0.25
+        });
+      }
+    }
+
+    function resize() {
+      const rect = heroSection.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      width = rect.width || window.innerWidth;
+      height = rect.height || window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      createParticles();
+    }
+
+    window.addEventListener('pointermove', (e) => {
+      targetMouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+      targetMouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches[0]) {
+        targetMouseX = (e.touches[0].clientX / window.innerWidth - 0.5) * 2;
+        targetMouseY = (e.touches[0].clientY / window.innerHeight - 0.5) * 2;
+      }
+    }, { passive: true });
+
+    new IntersectionObserver((entries) => {
+      visible = entries[0].isIntersecting;
+    }, { threshold: 0 }).observe(heroSection);
+
+    new ResizeObserver(resize).observe(heroSection);
+    resize();
+
+    let lastTime = performance.now();
+
+    function renderParticles(now) {
+      requestAnimationFrame(renderParticles);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      if (!visible || width <= 0 || height <= 0) return;
+
+      const smooth = 1 - Math.exp(-dt * 4.5);
+      mouseX += (targetMouseX - mouseX) * smooth;
+      mouseY += (targetMouseY - mouseY) * smooth;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Subtle breathing depth aura behind the 3D portrait to separate silhouette from #0C0C0C
+      const auraX = width * 0.5 - mouseX * 18;
+      const auraY = height * 0.52 - mouseY * 12;
+      const auraR = Math.min(width, height) * 0.46;
+      const auraGrad = ctx.createRadialGradient(auraX, auraY, 0, auraX, auraY, auraR);
+      auraGrad.addColorStop(0, 'rgba(110, 130, 155, 0.14)');
+      auraGrad.addColorStop(0.5, 'rgba(56, 82, 120, 0.05)');
+      auraGrad.addColorStop(1, 'rgba(12, 12, 12, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      const t = now * 0.001;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+
+        if (!reduced) {
+          p.x += (p.vx + Math.sin(t * 0.6 + p.phase) * 0.004) * dt;
+          p.y += p.vy * dt;
+
+          // Wrap seamlessly
+          if (p.y < -0.08) {
+            p.y = 1.08;
+            p.x = Math.random();
+          }
+          if (p.x < -0.08) p.x = 1.08;
+          if (p.x > 1.08) p.x = -0.08;
+        }
+
+        // 3D parallax offset scaled by depth z
+        const px = p.x * width - mouseX * (p.z * 38);
+        const py = p.y * height - mouseY * (p.z * 26);
+
+        const twinkle = 0.65 + 0.35 * Math.sin(t * p.twinkleSpeed + p.phase);
+        const alpha = p.baseAlpha * twinkle;
+        const { r, g, b } = p.color;
+
+        if (p.isBokeh) {
+          const grad = ctx.createRadialGradient(px, py, 0, px, py, p.radius);
+          grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha * 0.9})`);
+          grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${alpha * 0.35})`);
+          grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Soft outer glow on mid/near specks
+          if (p.z > 0.5) {
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha * 0.22})`;
+            ctx.beginPath();
+            ctx.arc(px, py, p.radius * 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle 4-point glint on select foreground specks
+          if (p.hasGlint && twinkle > 0.85) {
+            const len = p.radius * 3.8;
+            ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha * 0.55})`;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(px - len, py);
+            ctx.lineTo(px + len, py);
+            ctx.moveTo(px, py - len);
+            ctx.lineTo(px, py + len);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    requestAnimationFrame(renderParticles);
+  }
+
+  // =========================================================================
+  // 2. MARQUEE SECTION CONTROLLER (Dual Row Horizontal Scroll)
   // =========================================================================
   function initMarquee() {
     const marqueeSection = document.getElementById('marqueeShowcase');
@@ -28,7 +217,6 @@
         const sectionTop = marqueeSection.offsetTop;
         const scrollOffset = (window.scrollY - sectionTop + windowH) * 0.3;
 
-        // Wrap drift nicely so rows never run off forever
         const loopSpan1 = row1.scrollWidth / 2 || 4000;
         const loopSpan2 = row2.scrollWidth / 2 || 4000;
         const x1 = ((scrollOffset - 200 + autoDrift) % loopSpan1) - loopSpan1 * 0.25;
@@ -58,7 +246,7 @@
   }
 
   // =========================================================================
-  // 2. 3D LIVING PORTRAIT WEBGL SOFT-SHEET ENGINE
+  // 3. 3D LIVING PORTRAIT WEBGL ENGINE (EYES TRACK CURSOR + SOFT-SHEET PHYSICS)
   // =========================================================================
   function initLivingPortrait() {
     const wrap = document.getElementById('magnetWrap');
@@ -83,7 +271,12 @@
     const GAMMA = 2 * 0.14 * WOBBLE;
     const NU = 0.2 * C;
 
-    // Shaders: Soft-sheet displacement + 3D lean + breathing + directional light shading
+    // Eye anchor coordinates for cherian_living_square.png (1024x1024)
+    const EYE_L_CX = 452.5, EYE_L_CY = 422.5;
+    const EYE_R_CX = 590.5, EYE_R_CY = 422.5;
+    const IRIS_R = 17.6;
+    const ATLAS_HALF = 22.0; // Half-size in source pixels of each 64x64 iris slot
+
     const VS = `attribute vec2 a, d;
       attribute float s;
       varying vec2 vUv;
@@ -101,8 +294,10 @@
     const FS = `precision highp float;
       varying vec2 vUv;
       varying float vS;
-      uniform sampler2D faceA;
-      uniform float glow;
+      uniform sampler2D faceA, eyeData, irisTex;
+      uniform vec2 eyeShift;
+      uniform float blink, glow;
+
       void main() {
         if (vUv.x < 0.0 || vUv.y < 0.0 || vUv.x > 1.0 || vUv.y > 1.0) {
           gl_FragColor = vec4(0.0);
@@ -113,6 +308,45 @@
           gl_FragColor = vec4(0.0);
           return;
         }
+
+        // Unpremultiply base color inside eyeball mask if needed (c.a is ~1.0 on face)
+        vec4 eyePlate = texture2D(eyeData, vUv);
+        if (eyePlate.a > 0.004) {
+          bool isRight = vUv.x > 0.51;
+          vec2 eyeCenter = isRight
+            ? vec2(590.5 / 1024.0, 422.5 / 1024.0)
+            : vec2(452.5 / 1024.0, 422.5 / 1024.0);
+
+          vec3 eyeCol = eyePlate.rgb;
+
+          // Sample shifted 3D iris from clean iris atlas
+          vec2 rel = (vUv - (eyeCenter + eyeShift)) / (22.0 / 1024.0);
+          if (abs(rel.x) < 0.98 && abs(rel.y) < 0.98) {
+            vec2 atlasUv = vec2(
+              (isRight ? 0.5 : 0.0) + (rel.x * 0.5 + 0.5) * 0.5,
+              rel.y * 0.5 + 0.5
+            );
+            vec4 irisSample = texture2D(irisTex, atlasUv);
+            // Preserve soft upper-eyelid ambient shadow over top of moving iris
+            float lidShade = mix(0.76, 1.0, smoothstep(412.0 / 1024.0, 422.0 / 1024.0, vUv.y));
+            eyeCol = mix(eyeCol, irisSample.rgb * lidShade, irisSample.a);
+          }
+
+          // Smooth upper eyelid blink close
+          if (blink > 0.005) {
+            float topY = 411.0 / 1024.0;
+            float botY = 435.5 / 1024.0;
+            float lidY = mix(topY, botY + 0.003, blink);
+            float lidCover = 1.0 - smoothstep(lidY - 0.0025, lidY + 0.001, vUv.y);
+            float lashEdge = smoothstep(lidY - 0.0045, lidY - 0.0015, vUv.y) *
+                             (1.0 - smoothstep(lidY - 0.0015, lidY + 0.0012, vUv.y));
+            vec3 lidSkin = mix(vec3(0.56, 0.34, 0.22), vec3(0.09, 0.04, 0.02), lashEdge);
+            eyeCol = mix(eyeCol, lidSkin, lidCover);
+          }
+
+          c.rgb = mix(c.rgb, eyeCol * c.a, eyePlate.a);
+        }
+
         gl_FragColor = vec4(c.rgb * (vS + glow), c.a);
       }`;
 
@@ -136,13 +370,19 @@
       over_: gl.getUniformLocation(pr, 'overS'),
       lean: gl.getUniformLocation(pr, 'lean'),
       faceA: gl.getUniformLocation(pr, 'faceA'),
+      eyeData: gl.getUniformLocation(pr, 'eyeData'),
+      irisTex: gl.getUniformLocation(pr, 'irisTex'),
+      eyeShift: gl.getUniformLocation(pr, 'eyeShift'),
+      blink: gl.getUniformLocation(pr, 'blink'),
       breath: gl.getUniformLocation(pr, 'breath'),
       glow: gl.getUniformLocation(pr, 'glow')
     };
     gl.uniform1f(U.over_, OVER);
     gl.uniform1i(U.faceA, 0);
+    gl.uniform1i(U.eyeData, 1);
+    gl.uniform1i(U.irisTex, 2);
 
-    // Build 72x72 Mesh Grid
+    // 72x72 Mesh Buffers
     const count = M * M;
     const ux = new Float32Array(count), uy = new Float32Array(count);
     const vx = new Float32Array(count), vy = new Float32Array(count);
@@ -193,7 +433,7 @@
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);
 
-    // Brush grab & stretch + anti-fold constraint
+    // Elastic brush & untangle physics
     let brush = null;
     function takeHold(u, v, radius = 0.22) {
       const list = [];
@@ -267,10 +507,206 @@
       }
     }
 
-    // Texture upload & hit map
-    let baseTex = null;
+    // Build exact sclera socket plate + intact 3D iris atlas from loaded image
+    function prepareEyeTextures(img) {
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = 1024;
+      srcCanvas.height = 1024;
+      const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      srcCtx.drawImage(img, 0, 0, 1024, 1024);
+      const srcImg = srcCtx.getImageData(0, 0, 1024, 1024);
+      const srcD = srcImg.data;
+
+      // 1) Draw exact smooth eye socket almond masks onto maskCanvas
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = 1024;
+      maskCanvas.height = 1024;
+      const mCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+      mCtx.clearRect(0, 0, 1024, 1024);
+      mCtx.fillStyle = '#ffffff';
+
+      // Left Eye Socket interior polygon/beziers (exact eyelid rim)
+      mCtx.beginPath();
+      mCtx.moveTo(421, 424.5);
+      mCtx.bezierCurveTo(432, 408.5, 464, 408.5, 474, 425);
+      mCtx.bezierCurveTo(463, 437.4, 433, 437.4, 421, 424.5);
+      mCtx.closePath();
+      mCtx.fill();
+
+      // Right Eye Socket interior polygon/beziers (exact eyelid rim)
+      mCtx.beginPath();
+      mCtx.moveTo(568, 425);
+      mCtx.bezierCurveTo(578, 408.5, 610, 408.5, 622, 423.5);
+      mCtx.bezierCurveTo(610, 437.4, 579, 437.4, 568, 425);
+      mCtx.closePath();
+      mCtx.fill();
+
+      const maskD = mCtx.getImageData(0, 0, 1024, 1024).data;
+
+      // Soft 3x3 feather on almond mask around eye bounding boxes (cross-browser safe)
+      const eyeData = new Uint8ClampedArray(1024 * 1024 * 4);
+      const boxes = [
+        { x0: 416, x1: 480, y0: 408, y1: 440, cx: EYE_L_CX, cy: EYE_L_CY },
+        { x0: 562, x1: 628, y0: 408, y1: 440, cx: EYE_R_CX, cy: EYE_R_CY }
+      ];
+
+      for (const box of boxes) {
+        // Scan each row to interpolate sclera cleanly across the iris gap
+        for (let y = box.y0; y <= box.y1; y++) {
+          let leftSample = null;
+          let rightSample = null;
+
+          // Collect bright sclera samples strictly outside the iris radius
+          for (let x = box.x0; x <= box.x1; x++) {
+            const p = (y * 1024 + x) * 4;
+            if (maskD[p + 3] < 128) continue;
+            const dx = x - box.cx;
+            const dy = y - box.cy;
+            const dist = Math.hypot(dx, dy);
+            const r = srcD[p], g = srcD[p + 1], b = srcD[p + 2];
+            const lum = (r + g + b) / 3;
+            // Sclera pixels are bright and neutral, outside iris radius
+            if (dist > IRIS_R + 2 && lum > 105) {
+              if (dx < 0) leftSample = [r, g, b];
+              else if (!rightSample) rightSample = [r, g, b];
+            }
+          }
+
+          // Gentle fallback tinted by upper/lower vertical position inside socket
+          const vertT = Math.max(0, Math.min(1, (y - 412) / 22));
+          const shade = 0.72 + 0.28 * Math.sin(vertT * Math.PI * 0.85);
+          const fallbackL = [Math.round(182 * shade), Math.round(166 * shade), Math.round(158 * shade)];
+          const fallbackR = [Math.round(198 * shade), Math.round(182 * shade), Math.round(172 * shade)];
+          const cL = leftSample || rightSample || fallbackL;
+          const cR = rightSample || leftSample || fallbackR;
+
+          for (let x = box.x0; x <= box.x1; x++) {
+            const idx4 = (y * 1024 + x) * 4;
+            // 3x3 averaged alpha for silky smooth eyelash junction
+            let aSum = 0;
+            for (let oy = -1; oy <= 1; oy++) {
+              for (let ox = -1; ox <= 1; ox++) {
+                aSum += maskD[((y + oy) * 1024 + (x + ox)) * 4 + 3];
+              }
+            }
+            const smoothAlpha = Math.round(aSum / 9);
+            if (smoothAlpha === 0) continue;
+
+            const dist = Math.hypot(x - box.cx, y - box.cy);
+            const r0 = srcD[idx4], g0 = srcD[idx4 + 1], b0 = srcD[idx4 + 2];
+            const lum = (r0 + g0 + b0) / 3;
+
+            if (dist > IRIS_R + 2 && lum > 95) {
+              eyeData[idx4] = r0;
+              eyeData[idx4 + 1] = g0;
+              eyeData[idx4 + 2] = b0;
+            } else {
+              // Blend smoothly between left and right sclera colors across iris gap
+              const span = (box.cx + IRIS_R + 2) - (box.cx - IRIS_R - 2);
+              const t = Math.max(0, Math.min(1, (x - (box.cx - IRIS_R - 2)) / span));
+              eyeData[idx4]     = Math.round(cL[0] * (1 - t) + cR[0] * t);
+              eyeData[idx4 + 1] = Math.round(cL[1] * (1 - t) + cR[1] * t);
+              eyeData[idx4 + 2] = Math.round(cL[2] * (1 - t) + cR[2] * t);
+            }
+            eyeData[idx4 + 3] = smoothAlpha;
+          }
+        }
+      }
+
+      // 2) Build clean circular 3D Iris Atlas (128x64 -> 2 slots of 64x64)
+      const atlasCanvas = document.createElement('canvas');
+      atlasCanvas.width = 128;
+      atlasCanvas.height = 64;
+      const aCtx = atlasCanvas.getContext('2d');
+      const atlasImg = aCtx.createImageData(128, 64);
+      const aD = atlasImg.data;
+
+      const irisCenters = [
+        { slotX: 0,  cx: EYE_L_CX, cy: EYE_L_CY },
+        { slotX: 64, cx: EYE_R_CX, cy: EYE_R_CY }
+      ];
+
+      for (const eye of irisCenters) {
+        for (let py = 0; py < 64; py++) {
+          for (let px = 0; px < 64; px++) {
+            // Map 64x64 slot [-1..1] -> +/- ATLAS_HALF pixels around eye center
+            const u = (px + 0.5) / 64 * 2 - 1;
+            const v = (py + 0.5) / 64 * 2 - 1;
+            const dx = u * ATLAS_HALF;
+            const dy = v * ATLAS_HALF;
+            const d = Math.hypot(dx, dy);
+
+            const outI = (py * 128 + (eye.slotX + px)) * 4;
+            if (d > IRIS_R + 0.6) {
+              aD[outI + 3] = 0;
+              continue;
+            }
+
+            let sxPos = eye.cx + dx;
+            let syPos = eye.cy + dy;
+
+            // Avoid sampling overhanging top eyelash / bottom lower-lid skin into the circular iris
+            // by projecting extreme top/bottom ring samples radially onto the crisp unobstructed mid sector
+            if (syPos < 414.5 || syPos > 432.0) {
+              const safeSin = (syPos < 414.5 ? -1 : 1) * Math.min(0.45, Math.abs(dy) / (d || 1));
+              const dirX = dx >= 0 ? 1 : -1;
+              const safeCos = Math.sqrt(Math.max(0, 1 - safeSin * safeSin)) * dirX;
+              sxPos = eye.cx + safeCos * d;
+              syPos = eye.cy + safeSin * d;
+            }
+
+            const ix = Math.max(0, Math.min(1023, Math.round(sxPos)));
+            const iy = Math.max(0, Math.min(1023, Math.round(syPos)));
+            const sp = (iy * 1024 + ix) * 4;
+
+            aD[outI]     = srcD[sp];
+            aD[outI + 1] = srcD[sp + 1];
+            aD[outI + 2] = srcD[sp + 2];
+
+            // Soft anti-aliased limbal edge feather
+            const alpha = d <= IRIS_R - 1.2 ? 255 : Math.max(0, Math.min(255, Math.round(255 * (1 - (d - (IRIS_R - 1.2)) / 1.8))));
+            aD[outI + 3] = alpha;
+          }
+        }
+      }
+      aCtx.putImageData(atlasImg, 0, 0);
+
+      // Upload textures cleanly
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      const faceTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, faceTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      // Keep helper eyeData and irisTex unpremultiplied so rgb stays pure on soft alpha edges
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      const eyeTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, eyeTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1024, 1024, 0, gl.RGBA, gl.UNSIGNED_BYTE, eyeData);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      const irisTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, irisTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      return { faceTex, eyeTex, irisTex };
+    }
+
+    let textures = null;
     let alphaMap = null;
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 
     function hitMap(img) {
       const a = document.createElement('canvas');
@@ -280,23 +716,13 @@
       alphaMap = ac.getImageData(0, 0, 128, 128).data;
     }
 
-    function uploadTexture(img) {
-      const t = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      baseTex = t;
-    }
-
-    // State
+    // Interaction state
     let ready = false, last = performance.now();
-    let pu = 0.5, pv = 0.45, onHead = false, awake = false, pressed = false;
+    let pu = 0.5, pv = 0.415, onHead = false, awake = false, pressed = false;
     let downAt = 0, downU = 0, downV = 0, lastX = 0, lastY = 0;
     let speed = 0, shake = 0, leanX = 0, leanY = 0, lvX = 0, lvY = 0;
+    let eyeShiftX = 0, eyeShiftY = 0;
+    let blinkVal = 0, blinkPhase = -1, blinkTimer = 0, nextBlink = performance.now() + 2200;
     let contactHover = false, glowVal = 0, windPhase = 0;
     let lastScroll = window.scrollY, scrollUntil = 0;
 
@@ -367,8 +793,12 @@
       wrap.style.cursor = onHead ? 'grab' : '';
 
       if (L < 0.03 && held < 380) {
-        // Playful tap ripple wave
+        // Playful tap ripple wave + quick blink
         poke(downU, downV, (downU - 0.5) * 0.4, 0.65, 0.14);
+        if (blinkPhase < 0) {
+          blinkPhase = 0;
+          blinkTimer = now;
+        }
       }
     }
 
@@ -411,36 +841,77 @@
       requestAnimationFrame(frame);
       const dt = Math.min(0.04, (now - last) / 1000);
       last = now;
-      if (!ready || !visible) return;
+      if (!ready || !visible || !textures) return;
 
       const f = r => 1 - Math.exp(-dt * r);
       speed *= Math.exp(-dt * 6);
       shake += ((speed > 1.5 ? 1 : 0) - shake) * f(speed > 1.5 ? 1.4 : 0.9);
 
-      // Fast cursor shake creates a wind-blown hair ripple wave across the top of the head
       if (shake > 0.45 && !reduced) {
         windPhase += dt * 18;
         const gust = Math.sin(windPhase) * 0.08 * shake;
         poke(0.5, 0.22, gust, -0.02 * shake, 0.18);
       }
 
-      // 3D lean toward cursor / pull / scroll
-      const scrollTiltY = now < scrollUntil ? 0.015 : 0;
+      // 1) Cursor-tracking eyes target calculation
+      const eyeCenterMidX = 0.51;
+      const eyeCenterMidY = 422.5 / 1024;
+      let targetEyeX = 0;
+      let targetEyeY = 0;
+
+      if (pressed && brush) {
+        targetEyeX = Math.max(-0.0115, Math.min(0.0115, brush.px * 0.045));
+        targetEyeY = Math.max(-0.0042, Math.min(0.0048, brush.py * 0.025));
+      } else if (now < scrollUntil) {
+        targetEyeX = Math.max(-0.010, Math.min(0.010, (pu - eyeCenterMidX) * 0.025));
+        targetEyeY = 0.0046; // Look down when scrolling
+      } else if (awake) {
+        // Smooth asymptotic clamp so eye tracking feels responsive both close to face and far edges
+        const dxEye = pu - eyeCenterMidX;
+        const dyEye = pv - eyeCenterMidY;
+        targetEyeX = 0.0115 * Math.tanh(dxEye * 2.1);
+        targetEyeY = 0.0045 * Math.tanh(dyEye * 2.4);
+      }
+
+      const eyeEase = f(15);
+      eyeShiftX += (targetEyeX - eyeShiftX) * eyeEase;
+      eyeShiftY += (targetEyeY - eyeShiftY) * eyeEase;
+
+      // 2) Natural periodic blinking
+      if (!reduced) {
+        if (blinkPhase >= 0) {
+          const elapsed = now - blinkTimer;
+          if (elapsed < 95) {
+            blinkVal = elapsed / 95; // smooth close
+          } else if (elapsed < 225) {
+            blinkVal = 1.0 - (elapsed - 95) / 130; // smooth open
+          } else {
+            blinkVal = 0;
+            blinkPhase = -1;
+            nextBlink = now + 2600 + Math.random() * 3400;
+          }
+        } else if (now > nextBlink) {
+          blinkPhase = 0;
+          blinkTimer = now;
+        }
+      }
+
+      // 3) 3D head lean toward cursor / pull / scroll
+      const scrollTiltY = now < scrollUntil ? 0.014 : 0;
       const contactLeanY = contactHover ? -0.008 : 0;
       const tx = (pressed && brush ? brush.px * 0.16 : awake ? (pu - 0.5) * 0.016 : 0) + Math.sin(now * 0.0009) * 0.0018;
-      const ty = (pressed && brush ? brush.py * 0.16 : awake ? (pv - 0.46) * 0.010 : 0) + scrollTiltY + contactLeanY + Math.sin(now * 0.0013) * 0.0024;
+      const ty = (pressed && brush ? brush.py * 0.16 : awake ? (pv - 0.44) * 0.010 : 0) + scrollTiltY + contactLeanY + Math.sin(now * 0.0013) * 0.0024;
 
       lvX += ((tx - leanX) * 70 - lvX * 8) * dt;
       lvY += ((ty - leanY) * 70 - lvY * 8) * dt;
       leanX += lvX * dt;
       leanY += lvY * dt;
 
-      // Subtle living breathing scale & hover highlight
       const breathScale = reduced ? 1.0 : 1.0 + Math.sin(now * 0.0022) * 0.006;
       const targetGlow = contactHover ? 0.08 : onHead ? 0.025 : 0.0;
       glowVal += (targetGlow - glowVal) * f(8);
 
-      // 1/240s Fixed-Timestep Soft-Sheet Physics
+      // 4) Fixed-timestep 1/240s soft-sheet wave simulation
       simLeft += dt;
       let steps = 0;
       while (simLeft >= H && steps < 9) {
@@ -476,32 +947,40 @@
 
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, baseTex);
+      gl.bindTexture(gl.TEXTURE_2D, textures.faceTex);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, textures.eyeTex);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, textures.irisTex);
+
       gl.uniform2f(U.lean, leanX, leanY);
+      gl.uniform2f(U.eyeShift, eyeShiftX, eyeShiftY);
+      gl.uniform1f(U.blink, blinkVal);
       gl.uniform1f(U.breath, breathScale);
       gl.uniform1f(U.glow, glowVal);
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
     }
 
-    // Load Cherian's transparent square portrait
     const img = new Image();
     img.onload = () => {
-      uploadTexture(img);
+      textures = prepareEyeTextures(img);
       hitMap(img);
       if (fallback) fallback.style.visibility = 'hidden';
       ready = true;
       last = performance.now();
       requestAnimationFrame(frame);
     };
-    img.src = 'assets/images/cherian_living_square.png?v=3.3';
+    img.src = 'assets/images/cherian_living_square.png?v=3.4';
   }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
+      initHeroParticles();
       initLivingPortrait();
       initMarquee();
     });
   } else {
+    initHeroParticles();
     initLivingPortrait();
     initMarquee();
   }
