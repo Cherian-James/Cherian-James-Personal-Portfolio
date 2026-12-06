@@ -332,11 +332,13 @@
             eyeCol = mix(eyeCol, irisSample.rgb * lidShade, irisSample.a);
           }
 
-          // Smooth upper eyelid blink close
-          if (blink > 0.005) {
+          // Smooth upper eyelid blink + subtle gaze follow when looking down
+          float gazeBlink = max(0.0, eyeShift.y * 42.0);
+          float totalLid = clamp(blink + gazeBlink * (1.0 - blink), 0.0, 1.0);
+          if (totalLid > 0.005) {
             float topY = 411.0 / 1024.0;
             float botY = 435.5 / 1024.0;
-            float lidY = mix(topY, botY + 0.003, blink);
+            float lidY = mix(topY, botY + 0.003, totalLid);
             float lidCover = 1.0 - smoothstep(lidY - 0.0025, lidY + 0.001, vUv.y);
             float lashEdge = smoothstep(lidY - 0.0045, lidY - 0.0015, vUv.y) *
                              (1.0 - smoothstep(lidY - 0.0015, lidY + 0.0012, vUv.y));
@@ -770,6 +772,20 @@
       }
     }, { passive: true });
 
+    window.addEventListener('touchstart', e => {
+      if (e.touches && e.touches[0]) {
+        [pu, pv] = toUv(e.touches[0].clientX, e.touches[0].clientY);
+        awake = true;
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', e => {
+      if (e.touches && e.touches[0]) {
+        [pu, pv] = toUv(e.touches[0].clientX, e.touches[0].clientY);
+        awake = true;
+      }
+    }, { passive: true });
+
     wrap.addEventListener('pointerdown', e => {
       const [u, v] = toUv(e.clientX, e.clientY);
       if (!solid(u, v)) return;
@@ -860,20 +876,20 @@
       let targetEyeY = 0;
 
       if (pressed && brush) {
-        targetEyeX = Math.max(-0.0115, Math.min(0.0115, brush.px * 0.045));
-        targetEyeY = Math.max(-0.0042, Math.min(0.0048, brush.py * 0.025));
+        targetEyeX = Math.max(-0.0138, Math.min(0.0138, brush.px * 0.055));
+        targetEyeY = Math.max(-0.0052, Math.min(0.0056, brush.py * 0.03));
       } else if (now < scrollUntil) {
-        targetEyeX = Math.max(-0.010, Math.min(0.010, (pu - eyeCenterMidX) * 0.025));
-        targetEyeY = 0.0046; // Look down when scrolling
+        targetEyeX = Math.max(-0.012, Math.min(0.012, (pu - eyeCenterMidX) * 0.032));
+        targetEyeY = 0.0052; // Look down when scrolling
       } else if (awake) {
-        // Smooth asymptotic clamp so eye tracking feels responsive both close to face and far edges
+        // High-responsiveness asymptotic clamp so eyeball movement is clearly visible anywhere on viewport
         const dxEye = pu - eyeCenterMidX;
         const dyEye = pv - eyeCenterMidY;
-        targetEyeX = 0.0115 * Math.tanh(dxEye * 2.1);
-        targetEyeY = 0.0045 * Math.tanh(dyEye * 2.4);
+        targetEyeX = 0.0138 * Math.tanh(dxEye * 3.4);
+        targetEyeY = 0.0054 * Math.tanh(dyEye * 3.8);
       }
 
-      const eyeEase = f(15);
+      const eyeEase = f(18);
       eyeShiftX += (targetEyeX - eyeShiftX) * eyeEase;
       eyeShiftY += (targetEyeY - eyeShiftY) * eyeEase;
 
