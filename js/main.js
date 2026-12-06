@@ -708,11 +708,18 @@ function initCaseStudyModal() {
     // Populate media
     if (data.video) {
       modalMediaBox.innerHTML = `
-        <video controls autoplay class="modal-video-player" poster="${data.poster || ''}">
+        <video controls autoplay playsinline class="modal-video-player" poster="${data.poster || ''}">
           <source src="${data.video}" type="video/mp4">
           Your browser does not support the video tag.
         </video>
       `;
+      const vid = modalMediaBox.querySelector('video');
+      if (vid) {
+        vid.play().catch(() => {
+          vid.muted = true;
+          vid.play().catch(() => {});
+        });
+      }
     } else if (data.image) {
       modalMediaBox.innerHTML = `
         <img src="${data.image}" alt="${data.title}" class="modal-image-view">
@@ -744,8 +751,8 @@ function initCaseStudyModal() {
     }, 300);
   }
 
-  // Bind clicks on work cards
-  document.querySelectorAll('.work-card[data-project-id]').forEach(card => {
+  // Bind clicks on work cards and marquee preview tiles
+  document.querySelectorAll('.work-card[data-project-id], .marquee-tile[data-project-id]').forEach(card => {
     card.addEventListener('click', (e) => {
       // Don't trigger if clicked on an external link
       if (e.target.closest('a')) return;

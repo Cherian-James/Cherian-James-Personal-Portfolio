@@ -3456,17 +3456,76 @@ textarea.form-control {
 }
 
 .marquee-tile {
+  position: relative;
+  display: block;
+  padding: 0;
   width: 420px;
   height: 270px;
   border-radius: 1.25rem;
-  object-fit: cover;
+  overflow: hidden;
   flex-shrink: 0;
   background-color: #161616;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
-  border: 1px solid rgba(215, 226, 234, 0.12);
-  transition: transform 0.3s ease, border-color 0.3s ease;
+  border: 1px solid rgba(215, 226, 234, 0.14);
+  transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
   user-select: none;
   -webkit-user-drag: none;
+  cursor: pointer;
+}
+
+.marquee-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), filter 0.3s ease;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.marquee-play-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.88);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(12, 12, 12, 0.65);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(215, 226, 234, 0.55);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3px;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s ease, border-color 0.25s ease;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.marquee-tile:hover .marquee-play-badge,
+.marquee-tile:focus-visible .marquee-play-badge {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+  background: rgba(182, 0, 168, 0.85);
+  border-color: #ffffff;
+}
+
+.marquee-tile:hover img {
+  transform: scale(1.04);
+  filter: brightness(0.85);
+}
+
+@media (max-width: 768px) {
+  .marquee-play-badge {
+    opacity: 0.82;
+    width: 40px;
+    height: 40px;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 @media (max-width: 640px) {
@@ -3481,7 +3540,8 @@ textarea.form-control {
 
 .marquee-tile:hover {
   transform: scale(1.025);
-  border-color: rgba(215, 226, 234, 0.45);
+  border-color: rgba(215, 226, 234, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85), 0 0 22px rgba(182, 0, 168, 0.28);
 }
 
 /* FadeIn Keyframes */
