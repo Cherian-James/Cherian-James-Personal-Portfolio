@@ -970,7 +970,7 @@
       last = performance.now();
       requestAnimationFrame(frame);
     };
-    img.src = 'assets/images/cherian_living_square.png?v=3.4';
+    img.src = 'assets/images/cherian_living_square.png?v=3.6';
   }
 
   if (document.readyState === 'loading') {
