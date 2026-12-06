@@ -271,10 +271,10 @@
     const GAMMA = 2 * 0.14 * WOBBLE;
     const NU = 0.2 * C;
 
-    // Eye anchor coordinates for cherian_living_square.png (1024x1024)
-    const EYE_L_CX = 452.5, EYE_L_CY = 422.5;
-    const EYE_R_CX = 590.5, EYE_R_CY = 422.5;
-    const IRIS_R = 17.6;
+    // Eye anchor coordinates for cherian_living_square.png (1024x1024 v4 sleek natural eyes)
+    const EYE_L_CX = 451.0, EYE_L_CY = 421.5;
+    const EYE_R_CX = 590.5, EYE_R_CY = 421.5;
+    const IRIS_R = 14.3;
     const ATLAS_HALF = 22.0; // Half-size in source pixels of each 64x64 iris slot
 
     const VS = `attribute vec2 a, d;
@@ -314,8 +314,8 @@
         if (eyePlate.a > 0.004) {
           bool isRight = vUv.x > 0.51;
           vec2 eyeCenter = isRight
-            ? vec2(590.5 / 1024.0, 422.5 / 1024.0)
-            : vec2(452.5 / 1024.0, 422.5 / 1024.0);
+            ? vec2(590.5 / 1024.0, 421.5 / 1024.0)
+            : vec2(451.0 / 1024.0, 421.5 / 1024.0);
 
           vec3 eyeCol = eyePlate.rgb;
 
@@ -328,16 +328,16 @@
             );
             vec4 irisSample = texture2D(irisTex, atlasUv);
             // Preserve soft upper-eyelid ambient shadow over top of moving iris
-            float lidShade = mix(0.76, 1.0, smoothstep(412.0 / 1024.0, 422.0 / 1024.0, vUv.y));
+            float lidShade = mix(0.76, 1.0, smoothstep(413.0 / 1024.0, 422.0 / 1024.0, vUv.y));
             eyeCol = mix(eyeCol, irisSample.rgb * lidShade, irisSample.a);
           }
 
           // Smooth upper eyelid blink + subtle gaze follow when looking down
-          float gazeBlink = max(0.0, eyeShift.y * 42.0);
+          float gazeBlink = max(0.0, eyeShift.y * 40.0);
           float totalLid = clamp(blink + gazeBlink * (1.0 - blink), 0.0, 1.0);
           if (totalLid > 0.005) {
-            float topY = 411.0 / 1024.0;
-            float botY = 435.5 / 1024.0;
+            float topY = 413.0 / 1024.0;
+            float botY = 432.5 / 1024.0;
             float lidY = mix(topY, botY + 0.003, totalLid);
             float lidCover = 1.0 - smoothstep(lidY - 0.0025, lidY + 0.001, vUv.y);
             float lashEdge = smoothstep(lidY - 0.0045, lidY - 0.0015, vUv.y) *
@@ -527,19 +527,19 @@
       mCtx.clearRect(0, 0, 1024, 1024);
       mCtx.fillStyle = '#ffffff';
 
-      // Left Eye Socket interior polygon/beziers (exact eyelid rim)
+      // Left Eye Socket interior polygon/beziers (exact eyelid rim for v4)
       mCtx.beginPath();
-      mCtx.moveTo(421, 424.5);
-      mCtx.bezierCurveTo(432, 408.5, 464, 408.5, 474, 425);
-      mCtx.bezierCurveTo(463, 437.4, 433, 437.4, 421, 424.5);
+      mCtx.moveTo(420, 422.5);
+      mCtx.bezierCurveTo(432, 410.8, 464, 410.8, 474, 424);
+      mCtx.bezierCurveTo(463, 435.0, 433, 435.0, 420, 422.5);
       mCtx.closePath();
       mCtx.fill();
 
-      // Right Eye Socket interior polygon/beziers (exact eyelid rim)
+      // Right Eye Socket interior polygon/beziers (exact eyelid rim for v4)
       mCtx.beginPath();
-      mCtx.moveTo(568, 425);
-      mCtx.bezierCurveTo(578, 408.5, 610, 408.5, 622, 423.5);
-      mCtx.bezierCurveTo(610, 437.4, 579, 437.4, 568, 425);
+      mCtx.moveTo(568, 424);
+      mCtx.bezierCurveTo(578, 410.8, 610, 410.8, 622, 422.5);
+      mCtx.bezierCurveTo(610, 435.0, 579, 435.0, 568, 424);
       mCtx.closePath();
       mCtx.fill();
 
@@ -649,8 +649,8 @@
 
             // Avoid sampling overhanging top eyelash / bottom lower-lid skin into the circular iris
             // by projecting extreme top/bottom ring samples radially onto the crisp unobstructed mid sector
-            if (syPos < 414.5 || syPos > 432.0) {
-              const safeSin = (syPos < 414.5 ? -1 : 1) * Math.min(0.45, Math.abs(dy) / (d || 1));
+            if (syPos < 415.0 || syPos > 430.5) {
+              const safeSin = (syPos < 415.0 ? -1 : 1) * Math.min(0.42, Math.abs(dy) / (d || 1));
               const dirX = dx >= 0 ? 1 : -1;
               const safeCos = Math.sqrt(Math.max(0, 1 - safeSin * safeSin)) * dirX;
               sxPos = eye.cx + safeCos * d;
@@ -986,7 +986,7 @@
       last = performance.now();
       requestAnimationFrame(frame);
     };
-    img.src = 'assets/images/cherian_living_square.png?v=3.6';
+    img.src = 'assets/images/cherian_living_square.png?v=3.8';
   }
 
   if (document.readyState === 'loading') {
